@@ -226,16 +226,17 @@ var fly = function (b) {
   b.animate([{ opacity: 1, translate: '0 0' }, { opacity: 0, translate: '0 -60vh' }], { duration: 700, easing: 'ease-in' }).onfinish = function () { b.hidden = true; delete b.dataset.out; };
 };
 /* Cửa vào: chọn tên của mình */
-var who = $('who'), wish = null, shown = false, sending = false;
+var who = $('who'), wish = null, drawn = '', shown = false, sending = false;
 var gate = function () {
-  $('names').innerHTML = '';
-  ds.forEach(function (d) {
+  /* Chỉ vẽ lại khi danh sách đổi, để không làm hụt cú chạm */
+  var key = JSON.stringify(ds);
+  if (key !== drawn) { drawn = key; $('names').innerHTML = ''; ds.forEach(function (d) {
     var b = document.createElement('button');
     b.textContent = d.ten;
     if (d.nhan) { b.disabled = true; var t = document.createElement('small'); t.textContent = 'đã có người nhận'; b.appendChild(t); }
     b.addEventListener('click', function () { wish = d.ten; step(); });
     $('names').appendChild(b);
-  });
+  }); }
   if (toi && who.open && !sending) who.close();
   if (!toi && !seen && !opening && !who.open && used.length < STARS.length) { wish = null; step(); who.showModal(); }
 };
