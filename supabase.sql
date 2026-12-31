@@ -34,8 +34,9 @@ create or replace function rieng.xao() returns void
 language plpgsql set search_path = '' as $$
 declare v bigint;
 begin
-  update rieng.cau_hinh set vong = vong + 1 returning vong into v;
-  delete from rieng.ten_trong_sao where true;
+  -- Supabase chặn UPDATE/DELETE không có WHERE khi gọi qua API, nên luôn ghi rõ điều kiện.
+  update rieng.cau_hinh set vong = vong + 1 where id = true returning vong into v;
+  delete from rieng.ten_trong_sao where sao >= 0;
   insert into rieng.ten_trong_sao (sao, ten)
     select row_number() over (order by gen_random_uuid()) - 1, t
     from unnest(array['Zihu','Zisan','Yvy','Kim','KN','Tkhanh','HA','tqyn']) as t;
