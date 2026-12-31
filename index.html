@@ -68,7 +68,8 @@ main{position:relative;isolation:isolate;height:100%;min-height:540px;display:gr
   </style>
   <div class="foot">
     <h1>Tám ngôi sao bí mật</h1>
-    <p>Mỗi ngôi sao giấy ngủ quên cùng một cái tên. Chạm để đánh thức một bạn nhé.</p>
+    <p id="hint" role="status">Mỗi ngôi sao giấy ngủ quên cùng một cái tên.</p>
+    <button class="link" id="me" hidden></button>
     <div class="bar">
       <b id="left" aria-live="polite"></b>
       <button class="link" id="reset">Xáo lại từ đầu</button>
@@ -99,6 +100,25 @@ dialog[open]{display:grid;place-content:center;justify-items:center}
 #msg{max-width:30ch;margin:14px 0 0;text-align:center;font-size:19px;text-wrap:balance}
 .bit{position:fixed;left:0;top:0;width:22px;height:22px;pointer-events:none;z-index:3}
 </style>
+<style>
+#who{align-content:center}
+#who h2{margin:0;font-weight:800;font-size:clamp(30px,8vw,42px);line-height:1.1;text-align:center}
+#who p{margin:8px 0 20px;text-align:center;max-width:32ch;text-wrap:balance}
+#names{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(86vw,400px)}
+#names button{min-height:60px;padding:6px 10px;border-radius:18px;background:var(--cream);color:var(--near);font-weight:700;font-size:20px;line-height:1.1}
+#names button:active{transform:translateY(2px)}
+#names button:disabled{background:var(--far);color:#b9d3d6;cursor:default;transform:none}
+#names small{display:block;font-size:13px;font-weight:500}
+#sure{display:grid;justify-items:center;gap:12px}
+#look{margin-top:16px}
+</style>
+<dialog id="who" aria-labelledby="whoh">
+  <h2 id="whoh">Bạn là ai?</h2>
+  <p id="whop">Chọn đúng tên mình để không bốc trúng chính bạn.</p>
+  <div id="names"></div>
+  <div id="sure" hidden><button class="solid" id="sureyes"></button><button class="link" id="sureno">Chọn lại</button></div>
+  <button class="link" id="look">Chỉ xem thôi</button>
+</dialog>
 <dialog id="dlg" aria-labelledby="name">
   <div id="big" class="awake" aria-hidden="true"></div>
   <div id="cell"><div id="strip"><span id="name" aria-live="assertive"></span></div>
@@ -190,6 +210,14 @@ btns.forEach(function (b, i) { b.firstElementChild.style.animationDelay = -i * 1
 
 /* Trạng thái chung lấy từ máy chủ */
 var used = null, round = null, mine = -1, opening = false;
+var ds = [], toi = null, seen = false, muts = 0;
+/* Mã riêng của máy này, để tải lại trang vẫn nhớ bạn là ai */
+var luot = '';
+try { luot = localStorage.getItem('sao-may') || ''; } catch (e) {}
+if (luot.length < 16) {
+  luot = [].map.call(crypto.getRandomValues(new Uint8Array(16)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+  try { localStorage.setItem('sao-may', luot); } catch (e) {}
+}
 var dlg = $('dlg'), big = $('big'), strip = $('strip'), ok = $('ok'), msg = $('msg');
 
 var fly = function (b) {
@@ -197,6 +225,48 @@ var fly = function (b) {
   b.dataset.out = 1;
   b.animate([{ opacity: 1, translate: '0 0' }, { opacity: 0, translate: '0 -60vh' }], { duration: 700, easing: 'ease-in' }).onfinish = function () { b.hidden = true; delete b.dataset.out; };
 };
+/* Cửa vào: chọn tên của mình */
+var who = $('who'), wish = null, shown = false, sending = false;
+var gate = function () {
+  $('names').innerHTML = '';
+  ds.forEach(function (d) {
+    var b = document.createElement('button');
+    b.textContent = d.ten;
+    if (d.nhan) { b.disabled = true; var t = document.createElement('small'); t.textContent = 'đã có người nhận'; b.appendChild(t); }
+    b.addEventListener('click', function () { wish = d.ten; step(); });
+    $('names').appendChild(b);
+  });
+  if (toi && who.open && !sending) who.close();
+  if (!toi && !seen && !opening && !who.open && used.length < STARS.length) { wish = null; step(); who.showModal(); }
+};
+var step = function (note) {
+  $('names').hidden = !!wish; $('sure').hidden = !wish; $('look').hidden = !!wish;
+  $('whoh').textContent = wish ? 'Bạn là ' + wish + '?' : 'Bạn là ai?';
+  $('whop').textContent = note || (wish ? 'Bốc sao rồi thì không đổi tên được nữa.' : 'Chọn đúng tên mình để không bốc trúng chính bạn.');
+  $('sureyes').textContent = 'Đúng, mình là ' + wish;
+};
+var claim = async function (ten) {
+  if (sending) return;
+  sending = true; $('sureyes').disabled = true;
+  try {
+    var s = await call('nhan_ten', { p_nguoi: ten, p_luot: luot, p_vong: round });
+    muts++; sending = false; wish = null;
+    if (ten && !s.toi) step('Tên ' + ten + ' vừa có người nhận mất rồi. Nếu đó là nhầm lẫn thì báo chủ trang nhé.');
+    else step();
+    apply(s);
+  } catch (e) { sending = false; if (who.open) { step('Mạng chập chờn, bấm lại lần nữa nhé.'); } else $('net').hidden = false; }
+  $('sureyes').disabled = false;
+};
+$('sureyes').addEventListener('click', function () { claim(wish); });
+$('sureno').addEventListener('click', function () { wish = null; step(); });
+$('look').addEventListener('click', function () { seen = true; who.close(); });
+who.addEventListener('cancel', function () { seen = true; });
+$('me').addEventListener('click', function () {
+  if (!toi) { seen = false; wish = null; step(); if (!who.open) who.showModal(); }
+  else if (toi.sao === null) { seen = false; claim(null); }
+  else { shown = !shown; $('me').textContent = shown ? 'Bạn bốc được: ' + toi.ten + ' (bấm để giấu)' : 'Xem lại tên mình bốc'; }
+});
+
 var render = function (first) {
   if (!used) return;
   btns.forEach(function (b, i) {
@@ -215,6 +285,13 @@ var render = function (first) {
   $('left').textContent = n ? 'Còn ' + n + ' ngôi sao' : 'Hết sao rồi';
   $('done').hidden = n > 0 || opening;
   $('load').hidden = true;
+  var done = toi && toi.sao !== null;
+  $('hint').textContent = !toi ? 'Chọn tên của bạn trước, rồi bốc một ngôi sao.'
+    : done ? toi.nguoi + ' đã bốc xong. Mỗi người một ngôi sao thôi nhé.'
+    : 'Chào ' + toi.nguoi + '! Chạm một ngôi sao, chắc chắn không trúng tên bạn.';
+  $('me').hidden = opening;
+  if (!shown) $('me').textContent = !toi ? 'Chọn tên của bạn' : done ? 'Xem lại tên mình bốc' : 'Không phải ' + toi.nguoi + '?';
+  gate();
 };
 var apply = function (s) {
   if (!s) return;
@@ -222,22 +299,24 @@ var apply = function (s) {
   if (used && s.round === round && s.used.length < used.length) return;
   if (round && s.round < round) return;
   var first = used === null;
-  if (s.round !== round && !opening) mine = -1;
-  used = s.used; round = s.round;
+  if (s.round !== round) { if (!opening) mine = -1; seen = false; shown = false; }
+  used = s.used; round = s.round; ds = s.ds; toi = s.toi;
   render(first);
 };
 
 /* Cập nhật đều đặn, phòng khi Realtime chưa nối được */
-var busy = false, live = false, timer;
+var busy = false, again = false, live = false, timer;
 var poll = async function () {
+  if (busy) { again = true; return; }
   clearTimeout(timer);
-  if (!busy && !document.hidden) {
-    busy = true;
-    try { apply(await call('trang_thai')); $('net').hidden = true; }
+  if (!document.hidden) {
+    busy = true; again = false;
+    var m = muts;
+    try { var s = await call('trang_thai', { p_luot: luot }); if (m === muts) apply(s); $('net').hidden = true; }
     catch (e) { $('net').hidden = false; }
     busy = false;
   }
-  timer = setTimeout(poll, live ? 10000 : 1000);
+  timer = setTimeout(poll, again ? 0 : live ? 4000 : 1000);
 };
 document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
 
@@ -276,10 +355,14 @@ var ask = async function (i, id) {
   }
   stop();
   act = putAway;
+  muts++;
   if (!res.ten) {
     mine = -1; apply(res);
-    msg.textContent = 'Có bạn khác vừa mở ngôi sao này trước rồi. Chọn ngôi sao khác nhé!';
-    showBtn('Chọn sao khác'); return;
+    var had = res.toi && res.toi.sao !== null;
+    msg.textContent = !res.toi ? 'Vừa có người xáo lại từ đầu. Bạn chọn lại tên mình nhé.'
+      : had ? 'Bạn đã bốc một ngôi sao rồi, mỗi người một ngôi thôi nhé.'
+      : 'Có bạn khác vừa mở ngôi sao này trước rồi. Chọn ngôi sao khác nhé!';
+    showBtn(!res.toi || had ? 'Quay lại' : 'Chọn sao khác'); return;
   }
   mine = i; apply(res);
   big.classList.add('awake'); msg.textContent = '';
@@ -293,6 +376,8 @@ var ask = async function (i, id) {
 };
 var pick = async function (i) {
   if (opening || !used || used.indexOf(i) >= 0 || btns[i].dataset.out) return;
+  if (!toi) { $('me').click(); return; }
+  if (toi.sao !== null) { if (!calm) $('hint').animate([{ transform: 'none' }, { transform: 'scale(1.1)' }, { transform: 'none' }], { duration: 400 }); return; }
   opening = true;
   var from = btns[i].getBoundingClientRect(), s = STARS[i];
   stop();
@@ -304,11 +389,10 @@ var pick = async function (i) {
   var to = big.getBoundingClientRect();
   var dx = from.left + from.width / 2 - to.left - to.width / 2, dy = from.top + from.height / 2 - to.top - to.height / 2;
   btns[i].style.visibility = 'hidden';
-  var id = Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
   running.push(anim(big, [{ transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + from.width / to.width + ')' }, { transform: 'none' }], { duration: 450, easing: 'cubic-bezier(.3,1.3,.5,1)' }));
   await wait(calm ? 0 : 460);
   btns[i].style.visibility = '';
-  ask(i, id);
+  ask(i, luot);
 };
 var putAway = async function () {
   if ($('name').textContent) {
@@ -335,7 +419,7 @@ $('pinbox').addEventListener('submit', async function (e) {
   try {
     var r = await call('xao_lai', { p_ma: $('pin').value });
     if (r.sai) $('bad').textContent = 'Mã chưa đúng.';
-    else { $('no').click(); apply(r); }
+    else { muts++; $('no').click(); r.toi = null; apply(r); }
   } catch (err) { $('bad').textContent = 'Mạng chập chờn, thử lại nhé.'; }
   $('yes').disabled = false;
 });

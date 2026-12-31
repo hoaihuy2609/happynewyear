@@ -1,6 +1,6 @@
 # Tám ngôi sao bí mật
 
-Tám ngôi sao, mỗi sao giấu một cái tên. Nhiều người mở cùng lúc, sao nào có người chọn thì biến mất trên mọi máy.
+Tám ngôi sao, mỗi sao giấu một cái tên. Nhiều người mở cùng lúc, sao nào có người chọn thì biến mất trên mọi máy. Mỗi người nhận tên mình trước, bốc một sao, và không bao giờ trúng tên chính mình.
 
 ## Cài đặt
 
@@ -11,7 +11,7 @@ Tám ngôi sao, mỗi sao giấu một cái tên. Nhiều người mở cùng l�
 ## Bảo mật
 
 - Publishable key để công khai được. Không bao giờ đưa secret key lên repo.
-- Tên nằm trong schema `rieng`, API không đọc được. Tên chỉ trả về cho người mở sao.
+- Tên nằm trong schema `rieng`, API không đọc được. Tên chỉ trả về cho máy đã mở sao.
 - Quên mã xáo lại: chạy `select ma from rieng.cau_hinh;` trong SQL Editor.
 
 ## Đổi tên
